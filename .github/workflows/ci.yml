@@ -71,5 +71,5 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --extra dev
 
-      - name: mypy
-        run: uv run mypy src/oncall_scheduler
+      - name: ty
+        run: uv run ty check

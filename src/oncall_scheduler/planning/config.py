@@ -7,13 +7,18 @@ from __future__ import annotations
 
 import datetime as dt
 import tomllib
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Literal
 
 import pytz
 
 GOALS = ("timezones", "handovers", "office_spread", "rest", "cutover", "custom")
 DEFAULT_PRIORITIES = list(GOALS)
+
+type Handovers = Literal["avoid", "maximize"]
+type Load = Literal["equal", "balanced"]
 
 
 class ConfigError(Exception):
@@ -47,7 +52,7 @@ class Config:
     path: Path
     team_name: str
     roles: list[str]
-    offices: dict[str, dict]
+    offices: dict[str, dict[str, Any]]
     people: dict[str, str]  # person -> office
     allowed_roles: dict[str, set[str]]  # only people with restrictions
     tz: dict[str, str]  # person -> time zone
@@ -58,9 +63,9 @@ class Config:
     workday_end_hour: int
     check_years: int
     cycle: int
-    handovers: str
+    handovers: Handovers
     single_order: bool
-    load: str
+    load: Load
     max_in_row: int | None
     min_weeks_off: int
     never_together: list[tuple[str, str]]
@@ -91,7 +96,7 @@ class Config:
         return f"{self.start:%A} {self.handoff_time:%H:%M} {self.handoff_tz}"
 
 
-def _cap(name: str, o: dict) -> LegalCap | None:
+def _cap(name: str, o: Mapping[str, Any]) -> LegalCap | None:
     if "max_oncall_days" not in o:
         return None
     max_days, per = o["max_oncall_days"], o.get("per", "month")
@@ -109,17 +114,17 @@ def _cap(name: str, o: dict) -> LegalCap | None:
 
 
 def load_config(
-    path,
+    path: str | Path,
     *,
-    add=(),
-    remove=(),
-    start=None,
-    cycle_weeks=None,
-    handovers=None,
-    load=None,
-    handoff_time=None,
-    two_orders=False,
-    no_published=False,
+    add: Iterable[str] = (),
+    remove: Iterable[str] = (),
+    start: dt.date | None = None,
+    cycle_weeks: int | None = None,
+    handovers: Handovers | None = None,
+    load: Load | None = None,
+    handoff_time: str | None = None,
+    two_orders: bool = False,
+    no_published: bool = False,
 ) -> Config:
     path = Path(path)
     try:
@@ -178,12 +183,12 @@ def load_config(
         if not any(r in allowed.get(i, set(roles)) for i in people):
             raise ConfigError(f'nobody can take the role "{r}"')
 
-    start = start or rot.get("start")
-    if isinstance(start, dt.datetime):
-        start = start.date()
-    if isinstance(start, str):
-        start = dt.date.fromisoformat(start)
-    if not isinstance(start, dt.date):
+    start_date = start or rot.get("start")
+    if isinstance(start_date, dt.datetime):
+        start_date = start_date.date()
+    if isinstance(start_date, str):
+        start_date = dt.date.fromisoformat(start_date)
+    if not isinstance(start_date, dt.date):
         raise ConfigError("rotation.start is required, as a date: start = 2027-01-19")
 
     handoff = handoff_time or rot.get("handoff_time", "10:00")
@@ -195,13 +200,13 @@ def load_config(
     if handoff_tz not in pytz.all_timezones_set:
         raise ConfigError(f'unknown handoff_timezone "{handoff_tz}"')
 
-    handovers = handovers or rot.get("handovers", "avoid")
-    if handovers not in ("avoid", "maximize"):
+    handover_mode = handovers or rot.get("handovers", "avoid")
+    if handover_mode not in ("avoid", "maximize"):
         raise ConfigError('rotation.handovers must be "avoid" or "maximize"')
-    if handovers == "maximize" and len(roles) < 2:
+    if handover_mode == "maximize" and len(roles) < 2:
         raise ConfigError('handovers = "maximize" needs at least two roles')
-    load = load or rot.get("load", "equal")
-    if load not in ("equal", "balanced"):
+    load_mode = load or rot.get("load", "equal")
+    if load_mode not in ("equal", "balanced"):
         raise ConfigError('rotation.load must be "equal" or "balanced"')
     priorities = rot.get("priorities", DEFAULT_PRIORITIES)
     for g in priorities:
@@ -223,17 +228,18 @@ def load_config(
     published = []
     if not no_published:
         rows = sorted(raw.get("published", []), key=lambda r: r["week"])
-        rows = [r for r in rows if r["week"] < start]
+        rows = [r for r in rows if r["week"] < start_date]
         keys = [r.lower() for r in roles]
         for a, b in zip(rows, rows[1:], strict=False):
             if (b["week"] - a["week"]).days != 7:
                 raise ConfigError(
                     f"published weeks must be consecutive ({a['week']} -> {b['week']})"
                 )
-        if rows and (start - rows[-1]["week"]).days != 7:
+        if rows and (start_date - rows[-1]["week"]).days != 7:
             raise ConfigError(
                 f"published weeks must run up to the week before start: the last is "
-                f"{rows[-1]['week']}, start is {start}. Add the missing weeks, or move the start."
+                f"{rows[-1]['week']}, start is {start_date}. "
+                "Add the missing weeks, or move the start."
             )
         for row in rows:
             missing = [k for k in keys if k not in row]
@@ -250,18 +256,18 @@ def load_config(
         allowed_roles=allowed,
         tz={i: offices[o]["timezone"] for i, o in people.items()},
         caps=caps,
-        start=start,
+        start=start_date,
         handoff_time=handoff_t,
         handoff_tz=handoff_tz,
         workday_end_hour=rot.get("workday_end_hour", 17),
         check_years=rot.get("check_years", 5),
         cycle=cycle_weeks or rot.get("cycle_weeks") or len(people),
-        handovers=handovers,
+        handovers=handover_mode,
         single_order=rot.get("single_order", True)
-        and handovers == "avoid"
+        and handover_mode == "avoid"
         and len(roles) > 1
         and not two_orders,
-        load=load,
+        load=load_mode,
         max_in_row=rot.get("max_weeks_in_a_row", 2),
         min_weeks_off=rot.get("min_weeks_off", 0),
         never_together=never,

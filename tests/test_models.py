@@ -9,6 +9,7 @@ from oncall_scheduler.models import (
     OnCallReport,
     PTOConflict,
     PTOEntry,
+    PTOPeriodDict,
     Schedule,
     ScheduleEntry,
     User,
@@ -308,7 +309,7 @@ class TestPTOEntry:
 
     def test_from_dict_basic(self):
         """Test creating a PTOEntry from dictionary data."""
-        data = {"start": "2026-02-15", "end": "2026-02-20"}
+        data: PTOPeriodDict = {"start": "2026-02-15", "end": "2026-02-20"}
 
         entry = PTOEntry.from_dict("user@example.com", data)
 
@@ -342,7 +343,7 @@ class TestPTOEntry:
 
     def test_from_dict_swapped_dates_raises_error(self):
         """Test that from_dict raises ValueError when start is after end."""
-        data = {"start": "2026-02-20", "end": "2026-02-15"}
+        data: PTOPeriodDict = {"start": "2026-02-20", "end": "2026-02-15"}
 
         with pytest.raises(ValueError) as exc_info:
             PTOEntry.from_dict("user@example.com", data)
@@ -355,7 +356,7 @@ class TestPTOEntry:
 
     def test_from_dict_same_day_is_valid(self):
         """Test that from_dict accepts start and end on the same day."""
-        data = {"start": "2026-02-15", "end": "2026-02-15"}
+        data: PTOPeriodDict = {"start": "2026-02-15", "end": "2026-02-15"}
 
         entry = PTOEntry.from_dict("user@example.com", data)
 

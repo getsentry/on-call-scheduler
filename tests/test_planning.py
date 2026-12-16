@@ -8,7 +8,7 @@ import pytest
 from click.testing import CliRunner
 
 from oncall_scheduler.cli import cli
-from oncall_scheduler.planning import ConfigError, PlanError, load_config, plan
+from oncall_scheduler.planning import ConfigError, Plan, PlanError, load_config, plan
 from oncall_scheduler.planning.planner import days_per_shift
 from oncall_scheduler.planning.report import legal_checks
 from oncall_scheduler.planning.verify import evaluate, monthly_days
@@ -47,13 +47,13 @@ cycle_weeks = 8
 """
 
 
-def write(tmp_path, body, name="team.toml"):
+def write(tmp_path: Path, body: str, name: str = "team.toml") -> Path:
     p = tmp_path / name
     p.write_text(textwrap.dedent(body))
     return p
 
 
-def assert_valid(result):
+def assert_valid(result: Plan):
     assert all(ok for _, ok, _ in legal_checks(result))
     steady = evaluate(result.cycle, result.cfg.roles, result.cfg.people)
     if result.cfg.max_in_row:
@@ -64,7 +64,7 @@ def assert_valid(result):
 
 class TestExamples:
     @pytest.mark.parametrize("example", sorted(EXAMPLES.glob("*.toml")), ids=lambda p: p.stem)
-    def test_examples_solve(self, example):
+    def test_examples_solve(self, example: Path):
         result = plan(load_config(example))
         assert_valid(result)
         assert all(result.proven.values())
@@ -81,7 +81,7 @@ class TestMonthlyCap:
         assert days_per_shift(load_config(THREE, handoff_time="10:00"), "Europe/Vienna") == 8
         assert days_per_shift(load_config(THREE, handoff_time="08:00"), "Europe/Vienna") == 7
 
-    def test_handoff_after_midnight_counts_the_first_evening_in_the_west(self, tmp_path):
+    def test_handoff_after_midnight_counts_the_first_evening_in_the_west(self, tmp_path: Path):
         # 01:00 Toronto is 22:00 the previous evening in Los Angeles, so the shift covers
         # 8 Los Angeles evenings: the first evening is the day before the Toronto handoff date
         cfg = load_config(write(tmp_path, SMALL), handoff_time="01:00")
@@ -110,7 +110,7 @@ class TestMonthlyCap:
 
 
 class TestRollingCap:
-    def test_cutover_respects_cap(self, tmp_path):
+    def test_cutover_respects_cap(self, tmp_path: Path):
         # A did the last published week, so A's next shift must be at least 4 weeks after it.
         p = write(
             tmp_path,
@@ -127,7 +127,7 @@ class TestRollingCap:
         assert first >= 3
         assert_valid(result)
 
-    def test_equal_load_impossible_is_explained(self, tmp_path):
+    def test_equal_load_impossible_is_explained(self, tmp_path: Path):
         p = write(tmp_path, SMALL.replace('load = "balanced"', 'load = "equal"'))
         with pytest.raises(PlanError, match="balanced"):
             plan(load_config(p))
@@ -158,7 +158,7 @@ class TestRules:
         steady = evaluate(result.cycle, result.cfg.roles, result.cfg.people)
         assert all(min(g) >= 3 for g in steady.gaps.values() if g)
 
-    def test_diagnosis_names_the_blocking_rule(self, tmp_path):
+    def test_diagnosis_names_the_blocking_rule(self, tmp_path: Path):
         p = write(
             tmp_path,
             """
@@ -199,13 +199,13 @@ class TestConfig:
             ('[offices.X]\ntimezone="Mars/Olympus"', "unknown timezone"),
         ],
     )
-    def test_config_errors(self, tmp_path, body, msg):
+    def test_config_errors(self, tmp_path: Path, body: str, msg: str):
         with pytest.raises(ConfigError, match=msg):
             load_config(write(tmp_path, body))
 
 
 class TestCli:
-    def test_plan_writes_csv(self, tmp_path):
+    def test_plan_writes_csv(self, tmp_path: Path):
         out = tmp_path / "s.csv"
         res = CliRunner().invoke(
             cli, ["plan", str(EXAMPLES / "primary-only.toml"), "--csv", str(out), "--weeks", "10"]

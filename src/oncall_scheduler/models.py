@@ -1,7 +1,83 @@
 """Data models for the on-call scheduler application."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from typing import Any, TypedDict
+
+
+class UserDict(TypedDict):
+    id: str
+    name: str
+    email: str
+    html_url: str | None
+    timezone: str
+
+
+class OnCallReportDict(TypedDict):
+    user: UserDict
+    schedule_name: str
+    total_days: int
+    scheduled_dates: list[str]
+
+
+class PTOConflictDict(TypedDict):
+    user: UserDict
+    schedule_name: str
+    conflicting_dates: list[str]
+    conflict_count: int
+
+
+class HolidayConflictDict(TypedDict):
+    user: UserDict
+    schedule_name: str
+    holiday_name: str
+    conflicting_date: str
+
+
+class AnalysisSummaryDict(TypedDict):
+    over_limit_count: int
+    at_limit_count: int
+    under_limit_count: int
+    pto_conflict_count: int
+    holiday_conflict_count: int
+
+
+class AnalysisResultDict(TypedDict):
+    month: int
+    year: int
+    max_days: int
+    over_limit: list[OnCallReportDict]
+    at_limit: list[OnCallReportDict]
+    under_limit: list[OnCallReportDict]
+    pto_conflicts: list[PTOConflictDict]
+    holiday_conflicts: list[HolidayConflictDict]
+    summary: AnalysisSummaryDict
+
+
+class MultiMonthSummaryDict(TypedDict):
+    total_months: int
+    total_over_limit: int
+    total_at_limit: int
+    total_under_limit: int
+    total_pto_conflicts: int
+    total_holiday_conflicts: int
+
+
+class MultiMonthAnalysisResultDict(TypedDict):
+    max_days: int
+    months: list[AnalysisResultDict]
+    summary: MultiMonthSummaryDict
+
+
+class PTOPeriodDict(TypedDict):
+    start: str
+    end: str
+
+
+class HolidayDict(TypedDict):
+    date: str
+    name: str
 
 
 @dataclass
@@ -15,7 +91,7 @@ class User:
     timezone: str = "UTC"
 
     @classmethod
-    def from_api_response(cls, data: dict, default_timezone: str = "UTC") -> "User":
+    def from_api_response(cls, data: Mapping[str, Any], default_timezone: str = "UTC") -> "User":
         """Create a User from PagerDuty API response data.
 
         Args:
@@ -41,7 +117,7 @@ class Schedule:
     html_url: str | None = None
 
     @classmethod
-    def from_api_response(cls, data: dict) -> "Schedule":
+    def from_api_response(cls, data: Mapping[str, Any]) -> "Schedule":
         """Create a Schedule from PagerDuty API response data."""
         return cls(
             id=data["id"],
@@ -62,7 +138,7 @@ class ScheduleEntry:
 
     @classmethod
     def from_oncall_response(
-        cls, data: dict, user_timezone_override: str | None = None
+        cls, data: Mapping[str, Any], user_timezone_override: str | None = None
     ) -> "ScheduleEntry":
         """Create a ScheduleEntry from PagerDuty oncalls API response data.
 
@@ -91,7 +167,7 @@ class OnCallReport:
     total_days: int
     scheduled_dates: list[date] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> OnCallReportDict:
         """Convert to dictionary for JSON serialization."""
         return {
             "user": {
@@ -116,7 +192,7 @@ class PTOEntry:
     end: date
 
     @classmethod
-    def from_dict(cls, user_email: str, data: dict) -> "PTOEntry":
+    def from_dict(cls, user_email: str, data: PTOPeriodDict) -> "PTOEntry":
         """Create a PTOEntry from dictionary data.
 
         Args:
@@ -154,7 +230,7 @@ class PTOConflict:
     schedule_name: str
     conflicting_dates: list[date] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> PTOConflictDict:
         """Convert to dictionary for JSON serialization."""
         return {
             "user": {
@@ -179,7 +255,7 @@ class HolidayEntry:
     name: str
 
     @classmethod
-    def from_dict(cls, timezone: str, data: dict) -> "HolidayEntry":
+    def from_dict(cls, timezone: str, data: HolidayDict) -> "HolidayEntry":
         """Create a HolidayEntry from dictionary data.
 
         Args:
@@ -202,7 +278,7 @@ class HolidayConflict:
     holiday_name: str
     conflicting_date: date
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> HolidayConflictDict:
         """Convert to dictionary for JSON serialization."""
         return {
             "user": {
@@ -231,7 +307,7 @@ class AnalysisResult:
     pto_conflicts: list[PTOConflict] = field(default_factory=list)
     holiday_conflicts: list[HolidayConflict] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> AnalysisResultDict:
         """Convert to dictionary for JSON serialization."""
         return {
             "month": self.month,
@@ -259,7 +335,7 @@ class MultiMonthAnalysisResult:
     results: list[AnalysisResult] = field(default_factory=list)
     max_days: int = 10
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> MultiMonthAnalysisResultDict:
         """Convert to dictionary for JSON serialization."""
         return {
             "max_days": self.max_days,

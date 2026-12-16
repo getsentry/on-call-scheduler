@@ -15,12 +15,14 @@ Weeks are positions in the repeating cycle. For one-off absences (PTO), use
 overrides in your scheduling tool instead.
 """
 
+from oncall_scheduler.planning import Rules
+
 PLATFORM = ["Oto", "Pam", "Rae"]  # a sub-team that shouldn't be stretched thin
 SENIORS = ["Nia", "Oto", "Quin"]
 NEW_HIRE = "Sol"
 
 
-def apply(rules):
+def apply(rules: Rules):
     # Hard rule: at most one person from the platform sub-team on call in any week.
     for w in rules.weeks():
         rules.require(sum(rules.on_call(p, w) for p in PLATFORM) <= 1)

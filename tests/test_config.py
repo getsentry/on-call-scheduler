@@ -1,6 +1,7 @@
 """Tests for configuration management."""
 
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -10,7 +11,7 @@ from oncall_scheduler.config import Settings, load_pto_data, load_settings
 
 
 @pytest.fixture(autouse=True)
-def isolated_settings_env(monkeypatch, tmp_path):
+def isolated_settings_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """Keep a developer's real environment and .env file out of these tests."""
     for name, field in Settings.model_fields.items():
         monkeypatch.delenv(str(field.validation_alias or name).upper(), raising=False)
@@ -228,7 +229,7 @@ class TestLoadSettings:
 class TestLoadPtoData:
     """Tests for the load_pto_data function."""
 
-    def test_load_pto_data_valid(self, tmp_path):
+    def test_load_pto_data_valid(self, tmp_path: Path):
         """Test loading valid PTO data from a JSON file."""
         import json
 
@@ -259,7 +260,7 @@ class TestLoadPtoData:
 
         assert "PTO file not found" in str(exc_info.value)
 
-    def test_load_pto_data_invalid_json(self, tmp_path):
+    def test_load_pto_data_invalid_json(self, tmp_path: Path):
         """Test that load_pto_data raises JSONDecodeError for invalid JSON."""
         import json
 
@@ -269,7 +270,7 @@ class TestLoadPtoData:
         with pytest.raises(json.JSONDecodeError):
             load_pto_data(str(pto_file))
 
-    def test_load_pto_data_empty_file(self, tmp_path):
+    def test_load_pto_data_empty_file(self, tmp_path: Path):
         """Test loading an empty PTO data file."""
 
         pto_file = tmp_path / "empty.json"
@@ -278,3 +279,28 @@ class TestLoadPtoData:
         result = load_pto_data(str(pto_file))
 
         assert result == {}
+
+    def test_load_pto_data_wrong_shape(self, tmp_path: Path):
+        """A PTO period without an end date fails with a ValueError when the file loads."""
+        pto_file = tmp_path / "pto.json"
+        pto_file.write_text('{"user@example.com": [{"start": "2026-02-15"}]}')
+
+        with pytest.raises(ValidationError) as exc_info:
+            load_pto_data(str(pto_file))
+
+        assert isinstance(exc_info.value, ValueError)
+
+
+class TestUserTimezones:
+    """Tests for Settings.get_user_timezones."""
+
+    def test_invalid_json_is_ignored(self):
+        settings = Settings(PAGERDUTY_API_KEY="test_key", USER_TIMEZONES="not json")
+
+        assert settings.get_user_timezones() == {}
+
+    def test_non_string_timezone_is_rejected(self):
+        settings = Settings(PAGERDUTY_API_KEY="test_key", USER_TIMEZONES='{"a@example.com": 5}')
+
+        with pytest.raises(ValidationError):
+            settings.get_user_timezones()

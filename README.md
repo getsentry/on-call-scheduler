@@ -399,10 +399,10 @@ uv run ruff format .
 uv run ruff check .
 
 # Type checking
-uv run mypy src/oncall_scheduler
+uv run ty check
 ```
 
-CI runs `ruff format --check`, `ruff check` and `mypy` on every pull request and fails if any of them reports anything.
+CI runs `ruff format --check`, `ruff check` and `ty check` on every pull request and fails if any of them reports anything.
 
 ## Troubleshooting
 

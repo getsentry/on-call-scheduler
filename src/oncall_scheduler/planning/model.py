@@ -6,7 +6,15 @@ Weeks form a finite horizon; the planner adds periodicity on top to get a cycle.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Literal
+
 from ortools.sat.python import cp_model
+
+type Expr = cp_model.LinearExpr | int
+type Sense = Literal["min", "max"]
+type Goal = tuple[str, Expr, Sense]
+type CacheKey = tuple[str | int, ...]
 
 
 class RotaModel:
@@ -32,7 +40,7 @@ class RotaModel:
         self.limits = limits or {}
         self.free_from = free_from
         self.m = m = cp_model.CpModel()
-        self._cache: dict = {}
+        self._cache: dict[CacheKey, cp_model.IntVar] = {}
         self.x = {
             r: {i: [m.new_bool_var(f"{r}|{i}|{w}") for w in range(weeks)] for i in self.names}
             for r in self.roles
@@ -58,15 +66,15 @@ class RotaModel:
                     m.add(sum(self.on(i, w + d) for d in range(k)) <= max_consecutive)
 
     # ---- helpers ------------------------------------------------------------ #
-    def windows(self, length):
+    def windows(self, length: int) -> range:
         """Start weeks of length-`length` windows that touch at least one non-history week."""
         return range(max(0, self.free_from - length + 1), max(0, self.W - length + 1))
 
-    def on(self, i, w):
+    def on(self, i: str, w: int) -> Expr:
         """0/1 expression: person i holds some role in week w."""
         return sum(self.x[r][i][w] for r in self.roles)
 
-    def _and(self, lits, key):
+    def _and(self, lits: Sequence[cp_model.BoolVarT], key: CacheKey) -> cp_model.IntVar:
         if key not in self._cache:
             b = self.m.new_bool_var(str(key))
             self.m.add_bool_and(lits).only_enforce_if(b)
@@ -74,7 +82,7 @@ class RotaModel:
             self._cache[key] = b
         return self._cache[key]
 
-    def on_var(self, i, w):
+    def on_var(self, i: str, w: int) -> cp_model.IntVar:
         key = ("on", i, w)
         if key not in self._cache:
             b = self.m.new_bool_var(str(key))
@@ -82,7 +90,9 @@ class RotaModel:
             self._cache[key] = b
         return self._cache[key]
 
-    def _group_in(self, r, kind, label, w):
+    def _group_in(
+        self, r: str, kind: Literal["tz", "office"], label: str, w: int
+    ) -> cp_model.IntVar:
         key = (kind, r, label, w)
         if key not in self._cache:
             groups = self.tz if kind == "tz" else self.people
@@ -92,9 +102,9 @@ class RotaModel:
         return self._cache[key]
 
     # ---- metrics ------------------------------------------------------------ #
-    def same_tz_pairs(self, weeks):
+    def same_tz_pairs(self, weeks: Sequence[int]) -> Expr:
         """# of (week, pair of roles) where both holders share a time zone."""
-        terms = []
+        terms: list[cp_model.IntVar] = []
         for w in weeks:
             for a in range(len(self.roles)):
                 for b in range(a + 1, len(self.roles)):
@@ -108,9 +118,9 @@ class RotaModel:
                         )
         return sum(terms)
 
-    def office_run_events(self, run_len, weeks):
+    def office_run_events(self, run_len: int, weeks: Sequence[int]) -> Expr:
         """# of (role, week) where `run_len` consecutive weeks of that role are one office."""
-        terms = []
+        terms: list[cp_model.IntVar] = []
         for r in self.roles:
             for o in self.offices:
                 for w in weeks:
@@ -119,7 +129,7 @@ class RotaModel:
                         terms.append(self._and(lits, ("run", r, o, run_len, w)))
         return sum(terms)
 
-    def handover(self, i, w):
+    def handover(self, i: str, w: int) -> Expr:
         """1 if person i steps up one role from week w to w+1 (e.g. Secondary -> Primary)."""
         return sum(
             self._and(
@@ -129,32 +139,37 @@ class RotaModel:
             for k in range(len(self.roles) - 1)
         )
 
-    def back_to_back(self, i, w):
+    def back_to_back(self, i: str, w: int) -> cp_model.IntVar:
         return self._and([self.on_var(i, w), self.on_var(i, w + 1)], ("b2b", i, w))
 
-    def one_week_gap(self, i, w):
+    def one_week_gap(self, i: str, w: int) -> cp_model.IntVar:
         """On in w, off in w+1, on in w+2."""
         return self._and(
             [self.on_var(i, w), self.on_var(i, w + 1).Not(), self.on_var(i, w + 2)], ("gap1", i, w)
         )
 
-    def both_on(self, a, b, w):
+    def both_on(self, a: str, b: str, w: int) -> cp_model.IntVar:
         return self._and([self.on_var(a, w), self.on_var(b, w)], ("both", a, b, w))
 
     # ---- solving ------------------------------------------------------------ #
-    def solve_lex(self, objectives, time_limit=20.0, workers=8):
+    def solve_lex(
+        self, objectives: Sequence[Goal], time_limit: float = 20.0, workers: int = 8
+    ) -> tuple[dict[str, int], dict[str, bool]] | None:
         """Optimise objectives [(name, expr, 'min'|'max')] in priority order.
 
-        Each stage's result is fixed before the next. Returns (values, proven) or
-        (None, status) when no solution is found. Deterministic for a given input.
+        Each stage's result is fixed before the next. Returns (values, proven), or None
+        when no solution is found. Deterministic for a given input.
         """
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = time_limit
         solver.parameters.num_workers = workers
         solver.parameters.interleave_search = True  # deterministic regardless of thread count
         solver.parameters.random_seed = 0
-        values, proven = {}, {}
-        stages = objectives or [(None, None, None)]
+        values: dict[str, int] = {}
+        proven: dict[str, bool] = {}
+        stages: Sequence[tuple[str | None, Expr | None, Sense | None]] = objectives or [
+            (None, None, None)
+        ]
         for name, expr, sense in stages:
             if expr is None or isinstance(expr, int):
                 self.m.clear_objective()
@@ -164,7 +179,7 @@ class RotaModel:
                 self.m.maximize(expr)
             st = solver.solve(self.m)
             if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-                return None, solver.status_name(st)
+                return None
             if name is None:
                 break
             val = expr if isinstance(expr, int) else int(round(solver.objective_value))
@@ -179,7 +194,7 @@ class RotaModel:
         self.solver = solver
         return values, proven
 
-    def schedule(self):
+    def schedule(self) -> list[tuple[str, ...]]:
         """List of tuples, one per week: the holder of each role in `roles` order."""
         out = []
         for w in range(self.W):

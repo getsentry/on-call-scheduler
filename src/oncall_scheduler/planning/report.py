@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from collections import Counter
+from pathlib import Path
 
 from oncall_scheduler.planning.planner import Plan, days_per_shift, local_handoff
 from oncall_scheduler.planning.verify import evaluate, monthly_days
@@ -136,14 +137,14 @@ def markdown(plan: Plan) -> str:
     return "\n".join(out) + "\n"
 
 
-def write_csv(plan: Plan, path, weeks=52):
+def write_csv(plan: Plan, path: str | Path, weeks: int = 52):
     cfg = plan.cfg
     with open(path, "w", newline="") as f:
         wr = csv.writer(f)
         cols = [c for r in cfg.roles for c in (r.lower(), f"{r.lower()}_office")]
         wr.writerow(["shift_start"] + cols)
         for k in range(weeks):
-            row: list = [cfg.shift_bounds(k)[0].isoformat()]
+            row: list[str] = [cfg.shift_bounds(k)[0].isoformat()]
             for n in plan.cycle[k % cfg.cycle]:
                 row += [n, cfg.people[n]]
             wr.writerow(row)

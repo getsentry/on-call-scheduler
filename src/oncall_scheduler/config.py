@@ -3,8 +3,14 @@
 import json
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from oncall_scheduler.models import HolidayDict, PTOPeriodDict
+
+_USER_TIMEZONES = TypeAdapter(dict[str, str])
+_PTO_DATA = TypeAdapter(dict[str, list[PTOPeriodDict]])
+_HOLIDAY_DATA = TypeAdapter(dict[str, list[HolidayDict]])
 
 
 class Settings(BaseSettings):
@@ -140,14 +146,17 @@ class Settings(BaseSettings):
 
         Returns:
             Dictionary mapping user emails to timezone strings
+
+        Raises:
+            pydantic.ValidationError: If the JSON is not an object of strings
         """
         if not self.user_timezones:
             return {}
         try:
-            timezones: dict[str, str] = json.loads(self.user_timezones)
-            return timezones
+            timezones = json.loads(self.user_timezones)
         except json.JSONDecodeError:
             return {}
+        return _USER_TIMEZONES.validate_python(timezones)
 
     def get_user_timezone(self, email: str) -> str:
         """Get timezone for a specific user, falling back to default timezone.
@@ -219,11 +228,10 @@ class Settings(BaseSettings):
 
 def load_settings() -> Settings:
     """Load and return application settings."""
-    # Required fields come from the environment / .env, which mypy can't see
-    return Settings()  # type: ignore[call-arg]
+    return Settings()
 
 
-def load_pto_data(pto_file: str) -> dict[str, list[dict[str, str]]]:
+def load_pto_data(pto_file: str) -> dict[str, list[PTOPeriodDict]]:
     """Load PTO data from a JSON file.
 
     Expected format:
@@ -246,17 +254,18 @@ def load_pto_data(pto_file: str) -> dict[str, list[dict[str, str]]]:
     Raises:
         FileNotFoundError: If the PTO file does not exist
         json.JSONDecodeError: If the file is not valid JSON
+        pydantic.ValidationError: If the JSON does not match the expected format
     """
     path = Path(pto_file)
     if not path.exists():
         raise FileNotFoundError(f"PTO file not found: {pto_file}")
 
     with open(path, encoding="utf-8") as f:
-        data: dict[str, list[dict[str, str]]] = json.load(f)
-    return data
+        data = json.load(f)
+    return _PTO_DATA.validate_python(data)
 
 
-def load_holiday_data(holiday_file: str) -> dict[str, list[dict[str, str]]]:
+def load_holiday_data(holiday_file: str) -> dict[str, list[HolidayDict]]:
     """Load holiday data from a JSON file.
 
     Expected format:
@@ -280,11 +289,12 @@ def load_holiday_data(holiday_file: str) -> dict[str, list[dict[str, str]]]:
     Raises:
         FileNotFoundError: If the holiday file does not exist
         json.JSONDecodeError: If the file is not valid JSON
+        pydantic.ValidationError: If the JSON does not match the expected format
     """
     path = Path(holiday_file)
     if not path.exists():
         raise FileNotFoundError(f"Holiday file not found: {holiday_file}")
 
     with open(path, encoding="utf-8") as f:
-        data: dict[str, list[dict[str, str]]] = json.load(f)
-    return data
+        data = json.load(f)
+    return _HOLIDAY_DATA.validate_python(data)
