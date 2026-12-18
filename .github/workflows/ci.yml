@@ -30,7 +30,7 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run --locked --extra dev pytest
 
   lint:
     name: Lint and format
@@ -49,11 +49,11 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: ruff check
-        run: uv run ruff check --output-format=github .
+        run: uv run --locked --extra dev ruff check --output-format=github .
 
       - name: ruff format
         if: ${{ !cancelled() }}
-        run: uv run ruff format --check --diff .
+        run: uv run --locked --extra dev ruff format --check --diff .
 
   typecheck:
     name: Type check
@@ -72,4 +72,4 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: ty
-        run: uv run ty check
+        run: uv run --locked --extra dev ty check
