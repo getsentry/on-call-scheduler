@@ -30,7 +30,7 @@ git clone https://github.com/getsentry/on-call-scheduler.git
 cd on-call-scheduler
 
 # Install dependencies using uv
-uv sync
+uv sync --locked
 
 # The tool is now ready to use
 uv run oncall-scheduler --help
@@ -40,10 +40,10 @@ uv run oncall-scheduler --help
 
 ```bash
 # Install with development dependencies
-uv sync --extra dev
+uv sync --locked --extra dev
 
 # Run tests
-uv run pytest
+uv run --locked --extra dev pytest
 ```
 
 ## Configuration
@@ -380,29 +380,29 @@ src/
 
 ```bash
 # Run all tests
-uv run pytest
+uv run --locked --extra dev pytest
 
 # Run with coverage
-uv run pytest --cov=src/oncall_scheduler --cov-report=term-missing
+uv run --locked --extra dev pytest --cov=src/oncall_scheduler --cov-report=term-missing
 
 # Run specific test file
-uv run pytest tests/test_calculator.py
+uv run --locked --extra dev pytest tests/test_calculator.py
 ```
 
 ### Code Quality
 
 ```bash
 # Format code
-uv run ruff format .
+uv run --locked --extra dev ruff format .
 
 # Lint code (add --fix to apply safe fixes)
-uv run ruff check .
+uv run --locked --extra dev ruff check .
 
 # Type checking
-uv run mypy src/oncall_scheduler
+uv run --locked --extra dev ty check
 ```
 
-CI runs `ruff format --check`, `ruff check` and `mypy` on every pull request and fails if any of them reports anything.
+CI runs `ruff format --check`, `ruff check` and `ty check` on every pull request and fails if any of them reports anything.
 
 ## Troubleshooting
 

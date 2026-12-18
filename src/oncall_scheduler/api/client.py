@@ -2,6 +2,7 @@
 
 import logging
 import time
+from collections.abc import Callable
 from datetime import datetime
 from typing import NoReturn
 
@@ -63,13 +64,11 @@ class PagerDutyClient:
         else:
             raise PagerDutyAPIError(f"API error: {error_message}")
 
-    def _retry_with_backoff(self, func, *args, **kwargs):
+    def _retry_with_backoff[T](self, func: Callable[[], T]) -> T:
         """Retry a function with exponential backoff.
 
         Args:
             func: Function to retry
-            *args: Positional arguments for the function
-            **kwargs: Keyword arguments for the function
 
         Returns:
             The result of the function call
@@ -80,18 +79,18 @@ class PagerDutyClient:
         max_retries = 3
         backoff_seconds = 1
 
-        for attempt in range(max_retries):
+        attempt = 1
+        while True:
             try:
-                return func(*args, **kwargs)
+                return func()
             except (NetworkError, RateLimitError) as e:
-                if attempt == max_retries - 1:
+                if attempt == max_retries:
                     raise
-                logger.warning(
-                    f"Attempt {attempt + 1} failed: {e}. Retrying in {backoff_seconds}s..."
-                )
+                logger.warning(f"Attempt {attempt} failed: {e}. Retrying in {backoff_seconds}s...")
                 time.sleep(backoff_seconds)
                 backoff_seconds *= 2
-            except Exception as e:
+                attempt += 1
+            except Exception as e:  # noqa: BLE001 - _handle_api_error re-raises it as an API error
                 self._handle_api_error(e)
 
     def get_schedules_by_team(self, team_ids: list[str]) -> list[Schedule]:
@@ -110,8 +109,8 @@ class PagerDutyClient:
         """
         client = self._get_client()
 
-        def _fetch_schedules():
-            schedule_list = []
+        def _fetch_schedules() -> list[Schedule]:
+            schedule_list: list[Schedule] = []
             for team_id in team_ids:
                 try:
                     # Fetch schedules for each team
@@ -133,7 +132,7 @@ class PagerDutyClient:
 
             return schedule_list
 
-        schedules: list[Schedule] = self._retry_with_backoff(_fetch_schedules)
+        schedules = self._retry_with_backoff(_fetch_schedules)
         logger.info(f"Found {len(schedules)} schedules across {len(team_ids)} teams")
         return schedules
 
@@ -165,8 +164,8 @@ class PagerDutyClient:
 
         client = self._get_client()
 
-        def _fetch_oncalls():
-            entries = []
+        def _fetch_oncalls() -> list[ScheduleEntry]:
+            entries: list[ScheduleEntry] = []
             logger.info(f"Fetching on-call entries from {since} to {until}")
 
             # Use the oncalls endpoint with schedule_ids filter
@@ -204,8 +203,7 @@ class PagerDutyClient:
             logger.info(f"Found {len(entries)} on-call entries")
             return entries
 
-        entries: list[ScheduleEntry] = self._retry_with_backoff(_fetch_oncalls)
-        return entries
+        return self._retry_with_backoff(_fetch_oncalls)
 
     def test_connection(self) -> bool:
         """Test the API connection and authentication.
@@ -225,5 +223,5 @@ class PagerDutyClient:
                 return True
             else:
                 self._handle_api_error(Exception(f"HTTP {response.status_code}"))
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - _handle_api_error re-raises it as an API error
             self._handle_api_error(e)

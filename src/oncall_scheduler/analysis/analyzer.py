@@ -3,7 +3,7 @@
 import calendar
 import logging
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytz
 
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def _find_pto_conflicts(
-    user_schedule_days: dict[str, dict[str, set]],
+    user_schedule_days: dict[str, dict[str, set[date]]],
     users: dict[str, User],
     pto_by_email: dict[str, list[PTOEntry]],
 ) -> list[PTOConflict]:
@@ -75,7 +75,7 @@ def _find_pto_conflicts(
 
 
 def _find_holiday_conflicts(
-    user_schedule_days: dict[str, dict[str, set]],
+    user_schedule_days: dict[str, dict[str, set[date]]],
     users: dict[str, User],
     holidays_by_timezone: dict[str, list[HolidayEntry]],
     included_schedules: list[str] | None = None,
@@ -299,7 +299,7 @@ def analyze_schedules(
     # Step 4: Build mappings of user_id to User object and schedule-specific days
     users: dict[str, User] = {}
     user_schedules: dict[str, list[str]] = defaultdict(list)
-    user_schedule_days: dict[str, dict[str, set]] = defaultdict(lambda: defaultdict(set))
+    user_schedule_days: dict[str, dict[str, set[date]]] = defaultdict(lambda: defaultdict(set))
 
     for entry in entries:
         if entry.user.id not in users:
@@ -315,14 +315,14 @@ def analyze_schedules(
         user_schedule_days[entry.user.id][entry.schedule.name].update(entry_dates)
 
     # Step 5: Derive per-user day totals by merging per-schedule sets
-    user_days: dict[str, set] = {
+    user_days: dict[str, set[date]] = {
         user_id: set().union(*schedule_days.values())
         for user_id, schedule_days in user_schedule_days.items()
     }
 
     # Step 5b: Filter user_days based on timezone and excluded_users
-    filtered_user_days: dict[str, set] = {}
-    filtered_user_schedule_days: dict[str, dict[str, set]] = {}
+    filtered_user_days: dict[str, set[date]] = {}
+    filtered_user_schedule_days: dict[str, dict[str, set[date]]] = {}
     for user_id, dates in user_days.items():
         user = users[user_id]
 

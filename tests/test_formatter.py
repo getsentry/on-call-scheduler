@@ -2,7 +2,7 @@
 
 import json
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from rich.table import Table
 
@@ -135,7 +135,7 @@ class TestFormatTable:
     """Tests for the format_table function."""
 
     @patch("oncall_scheduler.output.formatter.Console")
-    def test_format_table_empty_result(self, mock_console_class):
+    def test_format_table_empty_result(self, mock_console_class: MagicMock):
         """Test table formatting with empty result."""
         mock_console = mock_console_class.return_value
         result = AnalysisResult(month=1, year=2026, max_days=10)
@@ -146,7 +146,7 @@ class TestFormatTable:
         assert mock_console.print.called
 
     @patch("oncall_scheduler.output.formatter.Console")
-    def test_format_table_with_over_limit(self, mock_console_class):
+    def test_format_table_with_over_limit(self, mock_console_class: MagicMock):
         """Test table formatting with users over limit."""
         mock_console = mock_console_class.return_value
         user = User(id="PUSER1", name="Test User", email="test@example.com")
@@ -166,7 +166,7 @@ class TestFormatTable:
         assert mock_console.print.called
 
     @patch("oncall_scheduler.output.formatter.Console")
-    def test_format_table_with_at_limit(self, mock_console_class):
+    def test_format_table_with_at_limit(self, mock_console_class: MagicMock):
         """Test table formatting with users at limit."""
         mock_console = mock_console_class.return_value
         user = User(id="PUSER1", name="Test User", email="test@example.com")
@@ -185,7 +185,7 @@ class TestFormatTable:
         assert mock_console.print.called
 
     @patch("oncall_scheduler.output.formatter.Console")
-    def test_format_table_with_under_limit_collapsed(self, mock_console_class):
+    def test_format_table_with_under_limit_collapsed(self, mock_console_class: MagicMock):
         """Test table formatting shows under limit count without details."""
         mock_console = mock_console_class.return_value
         user = User(id="PUSER1", name="Test User", email="test@example.com")
@@ -206,7 +206,7 @@ class TestFormatTable:
         assert any("--verbose" in str(call) for call in print_calls)
 
     @patch("oncall_scheduler.output.formatter.Console")
-    def test_format_table_displays_summary(self, mock_console_class):
+    def test_format_table_displays_summary(self, mock_console_class: MagicMock):
         """Test that summary is displayed."""
         mock_console = mock_console_class.return_value
         result = AnalysisResult(month=1, year=2026, max_days=10)
@@ -222,7 +222,7 @@ class TestFormatTableVerbose:
     """Tests for the format_table_verbose function."""
 
     @patch("oncall_scheduler.output.formatter.Console")
-    def test_format_table_verbose_shows_under_limit(self, mock_console_class):
+    def test_format_table_verbose_shows_under_limit(self, mock_console_class: MagicMock):
         """Test verbose mode shows all under limit users."""
         mock_console = mock_console_class.return_value
         user = User(id="PUSER1", name="Test User", email="test@example.com")
@@ -246,7 +246,7 @@ class TestFormatTableVerbose:
         assert not has_verbose_mention
 
     @patch("oncall_scheduler.output.formatter.Console")
-    def test_format_table_verbose_with_all_categories(self, mock_console_class):
+    def test_format_table_verbose_with_all_categories(self, mock_console_class: MagicMock):
         """Test verbose mode with users in all categories."""
         mock_console = mock_console_class.return_value
 

@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from oncall_scheduler.planning.planner import Plan, counted_dates, horizon_weeks
@@ -15,24 +17,33 @@ from oncall_scheduler.planning.planner import Plan, counted_dates, horizon_weeks
 @dataclass
 class Report:
     legal_ok: bool
-    legal_violations: list  # (person, first day index of a violating window, days on call)
+    legal_violations: list[
+        tuple[str, int, int]
+    ]  # (person, first day index of a violating window, days on call)
     same_tz_weeks: int  # weeks where at least two on-call people share a time zone
-    longest_office_run: dict  # role -> longest run of one office
-    handover_people: list  # people who step up a role from one week to the next
-    longest_stretch: dict  # person -> most consecutive weeks on call
-    gaps: dict  # person -> weeks off between consecutive shifts
-    partners: dict  # person -> people they are on call with
-    load: dict  # person -> {role: count}
+    longest_office_run: dict[str, int]  # role -> longest run of one office
+    handover_people: list[str]  # people who step up a role from one week to the next
+    longest_stretch: dict[str, int]  # person -> most consecutive weeks on call
+    gaps: dict[str, list[int]]  # person -> weeks off between consecutive shifts
+    partners: dict[str, list[str]]  # person -> people they are on call with
+    load: dict[str, dict[str, int]]  # person -> {role: count}
 
 
-def evaluate(schedule, roles, people, tz=None, limits_days=None, cyclic=True) -> Report:
+def evaluate(
+    schedule: Sequence[tuple[str, ...]],
+    roles: Sequence[str],
+    people: Mapping[str, str],
+    tz: Mapping[str, str] | None = None,
+    limits_days: Mapping[str, tuple[int, int]] | None = None,
+    cyclic: bool = True,
+) -> Report:
     """schedule: list of tuples (one name per role, in `roles` order), one per week.
 
     people: person -> office (people not listed, e.g. former members in history, are allowed).
     limits_days: office -> (max days on call, rolling window in days).
     """
-    tz = tz or {}
-    limits_days = limits_days or {}
+    tz = tz or dict[str, str]()
+    limits_days = limits_days or dict[str, tuple[int, int]]()
     n_weeks = len(schedule)
     names = sorted({n for week in schedule for n in week} | set(people))
     on = {i: [0] * n_weeks for i in names}
@@ -55,12 +66,12 @@ def evaluate(schedule, roles, people, tz=None, limits_days=None, cyclic=True) ->
                 violations.append((i, s % len(days), n))
                 break
 
-    def tz_of(n):
+    def tz_of(n: str) -> str:
         return tz.get(n, f"?{n}")
 
     same_tz = sum(len({tz_of(n) for n in week}) < len(week) for week in schedule)
 
-    def longest_run(seq):
+    def longest_run(seq: list[str]) -> int:
         if not seq:
             return 0
         best, run = 1, 1
@@ -121,7 +132,7 @@ def monthly_days(plan: Plan, person: str) -> dict[tuple[int, int], int]:
     """After-hours on-call days per calendar month (person's local time), from the published
     weeks through `check_years`, counted with the same day counter as `check`."""
     cfg = plan.cfg
-    days: set = set()
+    days: set[dt.date] = set()
     for k in range(-plan.pre, horizon_weeks(cfg)):
         if person in plan.holders(k):
             days |= counted_dates(cfg, k, cfg.tz[person])

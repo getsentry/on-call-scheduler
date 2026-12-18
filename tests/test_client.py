@@ -273,7 +273,7 @@ class TestPagerDutyClient:
                 client.test_connection()
 
     @patch("oncall_scheduler.api.client.time.sleep")
-    def test_retry_with_backoff_success_after_retry(self, mock_sleep):
+    def test_retry_with_backoff_success_after_retry(self, mock_sleep: Mock):
         """Test retry logic succeeds after initial failures."""
         client = PagerDutyClient(api_key="test_key")
 
@@ -286,7 +286,7 @@ class TestPagerDutyClient:
         assert mock_sleep.call_count == 2
 
     @patch("oncall_scheduler.api.client.time.sleep")
-    def test_retry_with_backoff_exhausts_retries(self, mock_sleep):
+    def test_retry_with_backoff_exhausts_retries(self, mock_sleep: Mock):
         """Test retry logic exhausts all retries and raises error."""
         client = PagerDutyClient(api_key="test_key")
 
@@ -298,7 +298,7 @@ class TestPagerDutyClient:
         assert mock_func.call_count == 3
 
     @patch("oncall_scheduler.api.client.time.sleep")
-    def test_retry_with_backoff_non_retryable_error(self, mock_sleep):
+    def test_retry_with_backoff_non_retryable_error(self, mock_sleep: Mock):
         """Test that non-retryable errors are not retried."""
         client = PagerDutyClient(api_key="test_key")
 

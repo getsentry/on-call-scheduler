@@ -4,6 +4,7 @@ import json
 import logging
 import sys
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 import click
 import sentry_sdk
@@ -26,11 +27,14 @@ from oncall_scheduler.output.formatter import (
     format_table_verbose,
 )
 
+if TYPE_CHECKING:
+    from oncall_scheduler.planning.config import Handovers, Load
+
 # Version
 __version__ = "0.1.0"
 
 
-def _split_click_multiple(value: tuple) -> list[str]:
+def _split_click_multiple(value: tuple[str, ...]) -> list[str]:
     """Split Click multiple option values that may be comma-separated from env vars.
 
     Click's envvar handling for multiple=True options passes the entire env var string
@@ -203,20 +207,20 @@ def cli():
     ),
 )
 def check(
-    teams: tuple,
+    teams: tuple[str, ...],
     max_days: int | None,
     month: int | None,
     year: int | None,
     months: int,
     output: str,
     verbose: bool,
-    timezones: tuple,
-    excluded_users: tuple,
-    excluded_schedules: tuple,
+    timezones: tuple[str, ...],
+    excluded_users: tuple[str, ...],
+    excluded_schedules: tuple[str, ...],
     pto_file: str | None,
     holiday_file: str | None,
-    included_schedules_for_holidays: tuple,
-    excluded_schedules_for_holidays: tuple,
+    included_schedules_for_holidays: tuple[str, ...],
+    excluded_schedules_for_holidays: tuple[str, ...],
 ):
     """Check on-call schedules and identify users over the limit."""
     # Setup logging
@@ -451,7 +455,7 @@ def check(
         click.echo(f"\nPagerDuty API error: {e}", err=True)
         sys.exit(1)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - CLI boundary: report the error and exit 1
         click.echo(f"\nUnexpected error: {e}", err=True)
         if verbose:
             import traceback
@@ -479,19 +483,19 @@ def check(
 @click.option("--md", "md_path", type=click.Path(dir_okay=False), help="Also write Markdown")
 @click.option("--weeks", default=52, show_default=True, help="Weeks to write to --csv")
 def plan(
-    team_file,
-    handovers,
-    start,
-    handoff_time,
-    cycle_weeks,
-    load,
-    add,
-    remove,
-    two_orders,
-    no_published,
-    csv_path,
-    md_path,
-    weeks,
+    team_file: str,
+    handovers: "Handovers | None",
+    start: datetime | None,
+    handoff_time: str | None,
+    cycle_weeks: int | None,
+    load: "Load | None",
+    add: tuple[str, ...],
+    remove: tuple[str, ...],
+    two_orders: bool,
+    no_published: bool,
+    csv_path: str | None,
+    md_path: str | None,
+    weeks: int,
 ):
     """Plan a weekly on-call rotation that meets the rules in TEAM_FILE.
 
