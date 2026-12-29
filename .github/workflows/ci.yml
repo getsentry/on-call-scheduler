@@ -22,15 +22,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
 
       - name: Install dependencies
         run: uv sync --locked --extra dev
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run --locked pytest
 
   lint:
     name: Lint and format
@@ -41,19 +42,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
 
       - name: Install dependencies
         run: uv sync --locked --extra dev
 
       - name: ruff check
-        run: uv run ruff check --output-format=github .
+        run: uv run --locked ruff check --output-format=github .
 
       - name: ruff format
         if: ${{ !cancelled() }}
-        run: uv run ruff format --check --diff .
+        run: uv run --locked ruff format --check --diff .
 
   typecheck:
     name: Type check
@@ -64,12 +66,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
 
       - name: Install dependencies
         run: uv sync --locked --extra dev
 
       - name: mypy
-        run: uv run mypy src/oncall_scheduler
+        run: uv run --locked mypy src/oncall_scheduler
